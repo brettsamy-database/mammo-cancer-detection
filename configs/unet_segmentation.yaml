@@ -1,0 +1,17 @@
+# Tâche 2 : localisation de la lésion (masque) avec un U-Net
+task: segmentation
+seed: 42
+data_csv: data/synthetic/labels.csv
+img_size: 128
+test_size: 0.2
+
+batch_size: 16
+epochs: 20
+lr: 0.001
+base_channels: 16
+depth: 3
+threshold: 0.5
+augmentation: true
+
+checkpoint: checkpoints/unet_segmentation.pt
+results_dir: results/unet_segmentation

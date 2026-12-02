@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Données : on garde seulement le README et la structure
+data/**
+!data/**/
+!data/README.md
+!data/**/.gitkeep
+
+# Poids des modèles
+checkpoints/*
+!checkpoints/.gitkeep
+
+# Archives
+*.zip
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

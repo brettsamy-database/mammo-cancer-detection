@@ -1,0 +1,11 @@
+# Génération du dataset synthétique (scripts/generate_synthetic.py)
+seed: 42
+n: 3000
+img_size: 128
+out_dir: data/synthetic
+
+# Probabilités
+p_lesion: 0.5            # proportion d'images avec cancer (label = 1)
+p_hard_negative: 0.35    # images saines avec une fausse masse peu contrastée
+p_calcif_benignes: 0.25  # images saines avec des calcifications bénignes
+lesion_types: [mass, calcifications, small_mass]
