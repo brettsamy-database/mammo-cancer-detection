@@ -3,21 +3,17 @@
 import numpy as np
 import torch
 import torch.nn as nn
-import torch.optim as optim
 from torch.utils.data import DataLoader
 
 from mammo.data.datasets import MammoDataset
 from mammo.evaluation.metrics import dice_score, iou_score
-from mammo.training.train_classifier import get_device
+from mammo.training.loop import fit, get_device
 
 
-def make_seg_loaders(X_train, m_train, X_test, m_test, batch_size=16, transform=None):
+def make_seg_loader(X, masks, batch_size=16, shuffle=False, transform=None):
 
-    train_dataset = MammoDataset(X_train, masks=m_train, target="mask", transform=transform)
-    test_dataset = MammoDataset(X_test, masks=m_test, target="mask")
-
-    return (DataLoader(train_dataset, batch_size=batch_size, shuffle=True),
-            DataLoader(test_dataset, batch_size=batch_size, shuffle=False))
+    return DataLoader(MammoDataset(X, masks=masks, target="mask", transform=transform),
+                      batch_size=batch_size, shuffle=shuffle)
 
 
 class DiceBCELoss(nn.Module):
@@ -35,55 +31,41 @@ class DiceBCELoss(nn.Module):
         return self.bce(logits, target) + (1 - dice).mean()
 
 
-def train_unet(model, train_loader, epochs=20, lr=0.001, device=None):
-
-    device = device or get_device()
-    model.to(device)
-
-    criterion = DiceBCELoss()
-    optimizer = optim.Adam(model.parameters(), lr=lr)
-
-    history = {"loss": []}
-
-    for epoch in range(epochs):
-        model.train()
-        running_loss = 0
-
-        for X_batch, m_batch in train_loader:
-
-            X_batch, m_batch = X_batch.to(device), m_batch.to(device)
-
-            optimizer.zero_grad()
-            loss = criterion(model(X_batch), m_batch)
-            loss.backward()
-            optimizer.step()
-            running_loss += loss.item()
-
-        history["loss"].append(running_loss / len(train_loader))
-        print(f"Epoch {epoch+1}/{epochs}", history["loss"][-1])
-
-    return history
+def _moyenne(valeurs):
+    return float(np.mean(valeurs)) if valeurs else float("nan")
 
 
-def evaluate_unet(model, test_loader, threshold=0.5, device=None):
-    """Dice et IoU moyens, calculés seulement sur les images qui ont une lésion."""
+@torch.no_grad()
+def evaluate_unet(model, loader, threshold=0.5, device=None):
+    """Dice et IoU moyens sur les images qui ont une lésion, et taux de fausses alertes :
+    part des images saines où le modèle prédit au moins un pixel de lésion."""
 
     device = device or get_device()
     model.to(device)
     model.eval()
 
-    dices, ious = [], []
+    dices, ious, alertes = [], [], []
 
-    with torch.no_grad():
-        for X_batch, m_batch in test_loader:
+    for X_batch, m_batch in loader:
 
-            pred = (torch.sigmoid(model(X_batch.to(device))) >= threshold).cpu().numpy()
-            true = m_batch.numpy() > 0.5
+        pred = (torch.sigmoid(model(X_batch.to(device))) >= threshold).cpu().numpy()
+        true = m_batch.numpy() > 0.5
 
-            for p, t in zip(pred, true):
-                if t.any():
-                    dices.append(dice_score(p, t))
-                    ious.append(iou_score(p, t))
+        for p, t in zip(pred, true):
+            if t.any():
+                dices.append(dice_score(p, t))
+                ious.append(iou_score(p, t))
+            else:
+                alertes.append(p.any())
 
-    return {"Dice": float(np.mean(dices)) if dices else float("nan"),
-            "IoU": float(np.mean(ious)) if ious else float("nan")}
+    return {"Dice": _moyenne(dices), "IoU": _moyenne(ious), "Fausses_alertes_saines": _moyenne(alertes)}
+
+
+def train_unet(model, train_loader, val_loader, epochs=50, lr=0.001, patience=5, threshold=0.5,
+               device=None):
+    """Loss Dice + BCE ; Dice suivi sur la validation."""
+
+    def val_dice(model, loader, device):
+        return evaluate_unet(model, loader, threshold, device)["Dice"]
+
+    return fit(model, train_loader, val_loader, DiceBCELoss(), val_dice, epochs, lr, patience, device)

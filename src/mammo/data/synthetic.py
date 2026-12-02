@@ -4,6 +4,9 @@ Code repris de medical_like_images_for_cancer_detection.ipynb.
 Les modifications par rapport au notebook sont signalées par "# Correction :".
 """
 
+import hashlib
+import json
+from datetime import datetime
 from pathlib import Path
 from random import choice, randint, random
 
@@ -11,7 +14,10 @@ import numpy as np
 import numpy.random as npr
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFilter
+from sklearn.model_selection import train_test_split
 from tqdm import tqdm
+
+from mammo.utils.seed import set_seed
 
 
 def masque(size=512, side="right"):
@@ -565,8 +571,11 @@ def generate_mammography(
     p_hard_negative=0.35,
     p_calcif_benignes=0.25,
     lesion_types=("mass", "calcifications", "small_mass"),
-    return_breast_mask=False
+    return_breast_mask=False,
+    infos=None
 ):
+    """infos : dict optionnel, rempli avec ce qui a été tiré pour cette image (côté, type de
+    lésion, faux nodule, calcifications bénignes), pour l'analyse d'erreurs par sous-groupe."""
 
     side = choice(["left", "right"])
 
@@ -581,6 +590,9 @@ def generate_mammography(
     lesion_masque = Image.new("L", (size, size), 0)
 
     label = 0
+    lesion_type = "none"
+    faux_nodule = False
+    calcif_benignes = False
 
     if random() < p_lesion:
 
@@ -598,13 +610,16 @@ def generate_mammography(
                 break
         else:
             label = 0
+            lesion_type = "none"
 
     else:
 
         if random() < p_hard_negative:
+            faux_nodule = True
             im = hard_negative(im, bmasque)
 
         if random() < p_calcif_benignes:
+            calcif_benignes = True
             im, _ = microcalcifications(
                 im,
                 bmasque,
@@ -622,32 +637,113 @@ def generate_mammography(
     # Correction : on passe le côté pour que le marqueur reste hors du sein
     im = artefact(im, side=side)
 
+    if infos is not None:
+        infos.update(
+            side=side,
+            lesion_type=lesion_type,
+            hard_negative=faux_nodule,
+            benign_calcifications=calcif_benignes
+        )
+
     if return_breast_mask:
         return im, label, lesion_masque, bmasque
 
     return im, label, lesion_masque
 
 
-def generate_dataset(n, out_dir, img_size=128, **generation_kwargs):
-    """Génère n images dans out_dir/images, out_dir/masks et écrit out_dir/labels.csv.
+def mesurer_lesion(img, mask, largeur_anneau=3):
+    """Surface (en pixels) et contraste visible d'une lésion : intensité moyenne dans le
+    masque moins intensité moyenne dans un anneau autour. (0, 0.0) si le masque est vide."""
 
-    Correction : les chemins du CSV sont relatifs au dossier du dataset
-    ("images/img_00000.png") pour ne plus dépendre du nom du dossier
-    (dataset2_..., dataset3_...).
+    img_np = np.asarray(img, dtype=np.float32)
+    lesion = np.asarray(mask) > 0
+
+    if not lesion.any():
+        return 0, 0.0
+
+    dilate = Image.fromarray(lesion.astype(np.uint8) * 255).filter(
+        ImageFilter.MaxFilter(2 * largeur_anneau + 1)
+    )
+    anneau = (np.asarray(dilate) > 0) & ~lesion
+
+    if not anneau.any():
+        return int(lesion.sum()), 0.0
+
+    return int(lesion.sum()), float(img_np[lesion].mean() - img_np[anneau].mean())
+
+
+def assigner_split(df, val_size=0.2, seed=0):
+    """Colonne split ("train" / "val") stratifiée sur le type de lésion
+    (sur le label pour un ancien labels.csv sans métadonnées)."""
+
+    split = pd.Series("train", index=df.index)
+
+    if not val_size:
+        return split
+
+    strates = df["lesion_type"] if "lesion_type" in df.columns else df["label"]
+
+    try:
+        _, idx_val = train_test_split(df.index, test_size=val_size, random_state=seed, stratify=strates)
+    except ValueError:
+        # trop peu d'images par strate (petits datasets des tests) : tirage simple
+        _, idx_val = train_test_split(df.index, test_size=val_size, random_state=seed)
+
+    split.loc[idx_val] = "val"
+
+    return split
+
+
+def version_generateur():
+    """Empreinte du code de ce fichier : elle change dès que le générateur est modifié."""
+
+    # fins de ligne normalisées : même empreinte sous Windows et sous Linux (Colab)
+    code = Path(__file__).read_bytes().replace(b"\r\n", b"\n")
+
+    return hashlib.sha256(code).hexdigest()[:12]
+
+
+def parametres_generation(cfg):
+    """Probabilités et types de lésions lus dans configs/generation.yaml."""
+
+    return {
+        "p_lesion": cfg["p_lesion"],
+        "p_hard_negative": cfg["p_hard_negative"],
+        "p_calcif_benignes": cfg["p_calcif_benignes"],
+        "lesion_types": tuple(cfg["lesion_types"]),
+    }
+
+
+def generate_dataset(n, out_dir, img_size=128, seed=None, split="train_val", val_size=0.2,
+                     **generation_kwargs):
+    """Génère n images dans out_dir/images et out_dir/masks, puis écrit :
+
+    - out_dir/labels.csv : chemins relatifs au dossier ("images/img_00000.png"), label,
+      ce qui a été tiré pour chaque image (type de lésion, faux nodule, calcifications
+      bénignes, côté), surface et contraste visible de la lésion, et la colonne split :
+        split="train_val" -> "train" / "val", tirés une fois ici et relus par tous les scripts ;
+        split="test"      -> toutes les images en "test" (jeu de test figé) ;
+    - out_dir/meta.json : paramètres de génération et empreinte du générateur.
     """
+
+    if seed is not None:
+        set_seed(seed)
 
     out_dir = Path(out_dir)
     (out_dir / "images").mkdir(parents=True, exist_ok=True)
     (out_dir / "masks").mkdir(parents=True, exist_ok=True)
 
-    labels_info = []
+    lignes = []
 
     for i in tqdm(range(n)):
 
+        infos = {}
         im, label, lesion_masque = generate_mammography(
             size=img_size,
+            infos=infos,
             **generation_kwargs
         )
+        surface, contraste = mesurer_lesion(im, lesion_masque)
 
         image_path = f"images/img_{i:05d}.png"
         mask_path = f"masks/mask_{i:05d}.png"
@@ -655,22 +751,34 @@ def generate_dataset(n, out_dir, img_size=128, **generation_kwargs):
         im.save(out_dir / image_path)
         lesion_masque.save(out_dir / mask_path)
 
-        labels_info.append(
-            [image_path, mask_path, label]
-        )
+        lignes.append({
+            "image_path": image_path,
+            "mask_path": mask_path,
+            "label": label,
+            **infos,
+            "lesion_area": surface,
+            "lesion_contrast": round(contraste, 2),
+        })
 
-    df = pd.DataFrame(
-        labels_info,
-        columns=[
-            "image_path",
-            "mask_path",
-            "label"
-        ]
-    )
+    df = pd.DataFrame(lignes)
 
-    df.to_csv(
-        out_dir / "labels.csv",
-        index=False
-    )
+    if split == "test":
+        df["split"] = "test"
+    else:
+        df["split"] = assigner_split(df, val_size, seed=seed or 0)
+
+    df.to_csv(out_dir / "labels.csv", index=False)
+
+    meta = {
+        "n": n,
+        "img_size": img_size,
+        "seed": seed,
+        "split": split,
+        "val_size": None if split == "test" else val_size,
+        "generation": {k: list(v) if isinstance(v, tuple) else v for k, v in generation_kwargs.items()},
+        "generator_version": version_generateur(),
+        "created": datetime.now().isoformat(timespec="seconds"),
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     return df

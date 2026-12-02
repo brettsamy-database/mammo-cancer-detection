@@ -1,10 +1,35 @@
 import numpy as np
 import torch
+from torch.utils.data import DataLoader, TensorDataset
 
 from mammo.evaluation.metrics import dice_score, iou_score
 from mammo.models import mlp_scratch as mlp
 from mammo.models.cnn import CancerCNN
 from mammo.models.segmentation import UNet
+from mammo.training.loop import fit, mean_loss
+
+
+def test_fit_garde_les_poids_de_la_meilleure_epoch():
+    torch.manual_seed(0)
+    X = torch.randn(64, 5)
+    y = (X[:, 0] + 0.5 * torch.randn(64) > 0).float()
+    train = DataLoader(TensorDataset(X[:48], y[:48]), batch_size=16, shuffle=True)
+    val = DataLoader(TensorDataset(X[48:], y[48:]), batch_size=16)
+
+    bce = torch.nn.BCEWithLogitsLoss()
+
+    def criterion(logits, cible):
+        return bce(logits.view(-1), cible)
+
+    model = torch.nn.Linear(5, 1)
+    history = fit(model, train, val, criterion, lambda m, loader, d: 0.0,
+                  epochs=30, lr=0.5, patience=3, device="cpu")
+
+    meilleure = min(history["val_loss"])
+    assert len(history["val_loss"]) <= 30
+    assert history["val_loss"][history["best_epoch"] - 1] == meilleure
+    # le modèle rendu est celui de la meilleure epoch, pas celui de la dernière
+    assert abs(mean_loss(model, val, criterion, "cpu") - meilleure) < 1e-6
 
 
 def test_cnn_forward_128():

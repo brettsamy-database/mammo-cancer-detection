@@ -1,0 +1,13 @@
+groupe,n,metrique,valeur
+toutes les images avec cancer,310,rappel,0.952
+lésion : calcifications,96,rappel,0.99
+lésion : mass,105,rappel,0.886
+lésion : small_mass,109,rappel,0.982
+contraste visible -8 à 22,78,rappel,0.987
+contraste visible 22 à 32,77,rappel,0.935
+contraste visible 32 à 83,77,rappel,0.896
+contraste visible 84 à 142,78,rappel,0.987
+saine : faux nodule,100,taux de faux positifs,0.91
+saine : calcifications bénignes,62,taux de faux positifs,0.823
+saine : rien de trompeur,145,taux de faux positifs,0.876
+toutes les images saines,290,taux de faux positifs,0.872

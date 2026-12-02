@@ -1,4 +1,5 @@
-"""Entraîne un modèle à partir d'un YAML de configs/.
+"""Entraîne un modèle à partir d'un YAML de configs/ : apprentissage sur train, early stopping
+sur la validation, puis sauvegarde du meilleur modèle avec sa config et son seuil de décision.
 
     python scripts/train.py --config configs/cnn_classif.yaml
     python scripts/train.py --config configs/unet_segmentation.yaml
@@ -7,16 +8,22 @@
 import argparse
 import json
 
-import torch
+import matplotlib
 
-from mammo.data.datasets import load_images, split
-from mammo.data.transforms import RandomFlip
-from mammo.models.cnn import CancerCNN
-from mammo.models.segmentation import UNet
-from mammo.training.train_classifier import make_loaders, train_cnn
-from mammo.training.train_segmentation import make_seg_loaders, train_unet
-from mammo.utils.config import load_config, project_path
-from mammo.utils.seed import set_seed
+matplotlib.use("Agg")  # pas de fenêtre : les figures sont enregistrées dans results/
+
+import torch  # noqa: E402
+
+from mammo.data.datasets import images_from_df, load_split  # noqa: E402
+from mammo.data.transforms import RandomFlip  # noqa: E402
+from mammo.evaluation.metrics import auc_scores, scores_au_seuil, seuil_pour_recall  # noqa: E402
+from mammo.evaluation.visualization import plot_learning_curves  # noqa: E402
+from mammo.models.cnn import CancerCNN  # noqa: E402
+from mammo.models.segmentation import UNet  # noqa: E402
+from mammo.training.train_classifier import make_loader, predict_proba, train_cnn  # noqa: E402
+from mammo.training.train_segmentation import evaluate_unet, make_seg_loader, train_unet  # noqa: E402
+from mammo.utils.config import load_config, project_path  # noqa: E402
+from mammo.utils.seed import set_seed  # noqa: E402
 
 
 def build_model(cfg):
@@ -33,34 +40,58 @@ def main():
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    if args.epochs:
+        cfg["epochs"] = args.epochs
     set_seed(cfg["seed"])
-    epochs = args.epochs or cfg["epochs"]
 
-    X, y, masks = load_images(project_path(cfg["data_csv"]), with_masks=True)
-    X_train, X_test, y_train, y_test, m_train, m_test = split(
-        X, y, masks, y=y, test_size=cfg["test_size"], random_state=cfg["seed"])
-
+    csv = project_path(cfg["data_csv"])
+    df_train, df_val = load_split(csv, "train"), load_split(csv, "val")
     transform = RandomFlip() if cfg.get("augmentation") else None
     model = build_model(cfg)
+    reglages = {"epochs": cfg["epochs"], "lr": cfg["lr"], "patience": cfg["patience"]}
 
     if cfg["task"] == "classification":
-        train_loader, _ = make_loaders(X_train, y_train, X_test, y_test,
-                                       batch_size=cfg["batch_size"], transform=transform)
-        history = train_cnn(model, train_loader, epochs=epochs, lr=cfg["lr"])
+        X_train, y_train = images_from_df(df_train)
+        X_val, y_val = images_from_df(df_val)
+        train_loader = make_loader(X_train, y_train, cfg["batch_size"], shuffle=True, transform=transform)
+        val_loader = make_loader(X_val, y_val, cfg["batch_size"])
+
+        history = train_cnn(model, train_loader, val_loader, **reglages)
+
+        # Seuil choisi sur la validation pour atteindre le rappel visé, puis figé pour le test
+        y_true, probas = predict_proba(model, val_loader)
+        seuil = seuil_pour_recall(y_true, probas, cfg["target_recall"])
+        val_metrics = {**auc_scores(y_true, probas), **scores_au_seuil(y_true, probas, seuil)}
+        nom_metrique = "AUC validation"
     else:
-        train_loader, _ = make_seg_loaders(X_train, m_train, X_test, m_test,
-                                           batch_size=cfg["batch_size"], transform=transform)
-        history = train_unet(model, train_loader, epochs=epochs, lr=cfg["lr"])
+        X_train, _, m_train = images_from_df(df_train, with_masks=True)
+        X_val, _, m_val = images_from_df(df_val, with_masks=True)
+        train_loader = make_seg_loader(X_train, m_train, cfg["batch_size"], shuffle=True, transform=transform)
+        val_loader = make_seg_loader(X_val, m_val, cfg["batch_size"])
+
+        history = train_unet(model, train_loader, val_loader, threshold=cfg["threshold"], **reglages)
+
+        seuil = cfg["threshold"]
+        val_metrics = evaluate_unet(model, val_loader, threshold=seuil)
+        nom_metrique = "Dice validation"
 
     checkpoint = project_path(cfg["checkpoint"])
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(model.state_dict(), checkpoint)
+    torch.save({
+        "state_dict": model.state_dict(),
+        "config": cfg,  # evaluate.py reconstruit le modèle avec cette config, pas avec le YAML actuel
+        "threshold": seuil,
+        "best_epoch": history["best_epoch"],
+        "val_metrics": val_metrics,
+    }, checkpoint)
 
     results_dir = project_path(cfg["results_dir"])
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "history.json").write_text(json.dumps(history, indent=2))
+    plot_learning_curves(history, nom_metrique, save_path=results_dir / "learning_curves.png", show=False)
 
-    print("Poids sauvegardés dans", checkpoint)
+    print(f"\nMeilleure epoch : {history['best_epoch']} ; modèle sauvegardé dans {checkpoint}")
+    print("Validation :", {k: round(v, 4) for k, v in val_metrics.items()})
 
 
 if __name__ == "__main__":

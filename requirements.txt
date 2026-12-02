@@ -2,6 +2,7 @@ numpy
 pandas
 pillow
 scikit-learn
+scipy
 torch
 matplotlib
 tqdm

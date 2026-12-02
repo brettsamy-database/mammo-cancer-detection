@@ -3,6 +3,12 @@ seed: 42
 n: 3000
 img_size: 128
 out_dir: data/synthetic
+val_size: 0.2            # part de validation, tirée une fois et écrite dans labels.csv (colonne split)
+
+# Jeu de test figé : autre graine, généré une seule fois (--regenerate-test pour le refaire)
+test_n: 1000
+test_seed: 1234
+test_out_dir: data/synthetic_test
 
 # Probabilités
 p_lesion: 0.5            # proportion d'images avec cancer (label = 1)

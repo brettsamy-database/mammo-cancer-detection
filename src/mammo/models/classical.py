@@ -9,7 +9,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from mammo.evaluation.metrics import scores
+from mammo.evaluation.metrics import auc_scores, scores
 
 
 def build_logreg(C=1.0, class_weight=None, random_state=42):
@@ -71,8 +71,20 @@ def tune_logreg(X_train, y_train, scoring="f1", n_iter=10, random_state=42, verb
     return search
 
 
-def compare_models(X_train, y_train, X_test, y_test, modeles=None):
-    """Entraîne chaque modèle et renvoie {nom: scores sur le test}."""
+def scores_modele(modele, X, y):
+    """Scores au seuil par défaut du modèle + AUC, qui ne dépend pas du seuil
+    (probabilités, ou decision_function pour le SVM qui n'a pas de predict_proba)."""
+
+    if hasattr(modele, "predict_proba"):
+        score = modele.predict_proba(X)[:, 1]
+    else:
+        score = modele.decision_function(X)
+
+    return {**scores(y, modele.predict(X)), **auc_scores(y, score)}
+
+
+def compare_models(X_train, y_train, X_val, y_val, modeles=None):
+    """Entraîne chaque modèle et renvoie {nom: scores sur la validation}."""
 
     if modeles is None:
         modeles = {
@@ -87,8 +99,6 @@ def compare_models(X_train, y_train, X_test, y_test, modeles=None):
 
         modele.fit(X_train, y_train)
 
-        y_pred = modele.predict(X_test)
-
-        resultats[nom] = scores(y_test, y_pred)
+        resultats[nom] = scores_modele(modele, X_val, y_val)
 
     return resultats

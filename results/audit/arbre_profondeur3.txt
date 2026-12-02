@@ -1,0 +1,22 @@
+|--- tache_contraste_max <= 60.6
+|   |--- points_densite_max <= 2.5
+|   |   |--- tache_contraste_max <= 28.2
+|   |   |   |--- class: 0
+|   |   |--- tache_contraste_max >  28.2
+|   |   |   |--- class: 1
+|   |--- points_densite_max >  2.5
+|   |   |--- tache_contraste_max <= 29.3
+|   |   |   |--- class: 0
+|   |   |--- tache_contraste_max >  29.3
+|   |   |   |--- class: 0
+|--- tache_contraste_max >  60.6
+|   |--- tache_contraste_p99 <= 18.2
+|   |   |--- tache_contraste_max <= 66.7
+|   |   |   |--- class: 0
+|   |   |--- tache_contraste_max >  66.7
+|   |   |   |--- class: 1
+|   |--- tache_contraste_p99 >  18.2
+|   |   |--- tache_contraste_max <= 67.6
+|   |   |   |--- class: 1
+|   |   |--- tache_contraste_max >  67.6
+|   |   |   |--- class: 1

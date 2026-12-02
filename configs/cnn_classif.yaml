@@ -1,15 +1,16 @@
 # Tâche 1 : classification cancer / sain avec CancerCNN
 task: classification
 seed: 42
-data_csv: data/synthetic/labels.csv
+data_csv: data/synthetic/labels.csv        # train + val (colonne split)
+test_csv: data/synthetic_test/labels.csv   # jeu de test figé : évaluation finale seulement
 img_size: 128
-test_size: 0.2
 
 batch_size: 32
-epochs: 20
+epochs: 50            # maximum : l'early stopping arrête avant
+patience: 5           # epochs sans amélioration de la loss de validation avant l'arrêt
 lr: 0.001
 dropout: 0.3
-threshold: 0.5
+target_recall: 0.95   # le seuil de décision est choisi sur la validation pour atteindre ce rappel
 augmentation: false
 
 checkpoint: checkpoints/cnn_classif.pt

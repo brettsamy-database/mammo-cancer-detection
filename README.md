@@ -27,21 +27,44 @@ Sur Google Colab :
 ## Lancer
 
 ```bash
-# 1. Générer le dataset synthétique -> data/synthetic/
+# 1. Générer les données : data/synthetic/ (train + val) et, une seule fois,
+#    le jeu de test figé data/synthetic_test/ (autre graine)
 python scripts/generate_synthetic.py --config configs/generation.yaml
 
-# 2. Entraîner
+# 2. Contrôler le dataset : raccourcis possibles et difficulté pour des règles simples
+python scripts/audit_dataset.py
+
+# 3. Entraîner : early stopping sur la validation, meilleur modèle sauvegardé avec sa config et son seuil
 python scripts/train.py --config configs/cnn_classif.yaml
 python scripts/train.py --config configs/unet_segmentation.yaml
 
-# 3. Évaluer (même split train/test que l'entraînement)
+# 4. Évaluer sur la validation : AUC, sensibilité / spécificité avec IC à 95 %, analyse d'erreurs
 python scripts/evaluate.py --config configs/cnn_classif.yaml
+
+# 5. Une seule fois, quand le modèle est choisi : le jeu de test figé
+python scripts/evaluate.py --config configs/cnn_classif.yaml --split test
 
 # Tests
 pytest
 ```
 
 Les hyperparamètres se changent dans `configs/*.yaml`, pas dans le code.
+
+## Protocole d'évaluation
+
+| Partie | Sert à |
+|---|---|
+| train | apprendre les poids |
+| val | early stopping, choix du seuil de décision, comparaison des modèles |
+| test (figé) | estimer la performance finale, une seule fois, sans rien régler dessus |
+
+- Le split train / val est tiré une fois à la génération (colonne `split` de `labels.csv`) :
+  tous les scripts et notebooks utilisent les mêmes images.
+- Le seuil de décision est celui qui atteint `target_recall` sur la validation ; il est
+  enregistré dans le checkpoint et réutilisé tel quel sur le test.
+- `meta.json` garde les paramètres et l'empreinte du générateur. Si `synthetic.py` change,
+  les scripts préviennent que le jeu de test figé ne vient plus du même générateur
+  (le régénérer avec `--regenerate-test`).
 
 ## Organisation
 
