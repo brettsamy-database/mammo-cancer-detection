@@ -4,6 +4,7 @@ pillow
 scikit-learn
 scipy
 torch
+torchvision
 matplotlib
 tqdm
 pyyaml

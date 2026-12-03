@@ -6,9 +6,10 @@ test_csv: data/synthetic_test/labels.csv   # jeu de test figé : évaluation fin
 img_size: 128
 
 batch_size: 16
-epochs: 50            # maximum : l'early stopping arrête avant
-patience: 5
+epochs: 150           # maximum : l'early stopping arrête avant
+patience: 15
 lr: 0.001
+lr_patience: 5        # lr divisé par 2 quand la loss de validation stagne 5 epochs
 base_channels: 16
 depth: 3
 threshold: 0.5        # seuil par pixel

@@ -1,0 +1,21 @@
+# CBIS-DDSM : localisation des lésions (masque = union des ROI, bénignes comprises)
+task: segmentation
+seed: 42
+data_csv: data/processed/cbis-ddsm/labels.csv
+test_csv: data/processed/cbis-ddsm/labels.csv
+img_size: 512
+
+batch_size: 8
+epochs: 100
+patience: 15
+lr: 0.0003
+lr_patience: 5
+base_channels: 16
+depth: 4
+threshold: 0.5
+augmentation: true
+monitor: dice       # early stopping sur le Dice de validation
+amp: true
+
+checkpoint: checkpoints/unet_cbis.pt
+results_dir: results/unet_cbis

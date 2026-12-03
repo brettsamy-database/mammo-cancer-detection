@@ -1,0 +1,14 @@
+groupe,n,metrique,valeur
+toutes les images avec cancer,213,rappel,0.953
+lésion : calcifications,90,rappel,0.944
+lésion : calcifications+mass,6,rappel,1.0
+lésion : mass,117,rappel,0.957
+bénigne : calcifications,129,taux de faux positifs,0.744
+bénigne : calcifications+mass,2,taux de faux positifs,1.0
+bénigne : mass,128,taux de faux positifs,0.797
+"maligne, subtilité 1",17,rappel,0.941
+"maligne, subtilité 2",36,rappel,0.972
+"maligne, subtilité 3",45,rappel,0.933
+"maligne, subtilité 4",41,rappel,0.951
+"maligne, subtilité 5",74,rappel,0.959
+toutes les images bénignes,259,taux de faux positifs,0.772

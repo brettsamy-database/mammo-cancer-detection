@@ -1,0 +1,33 @@
+# CBIS-DDSM : ResNet18, v2 = augmentation forte + dégel progressif SUR PLATEAU, en un seul
+# entraînement depuis ImageNet. Corrige le sur-apprentissage de la v1 (perte d'entraînement
+# ~0.01, probabilités extrêmes).
+# Dégel : tête seule, puis layer4, layer3, layer2, et enfin conv1 + layer1. On passe au groupe
+# suivant quand l'AUC de validation gagne moins de 0.015 en 3 epochs dans l'étape courante
+# (progrès trop lent, stagnation ou baisse) ; la patience repart à zéro à chaque dégel et
+# l'early stopping ne joue qu'à la dernière étape.
+# Essais écartés : un dégel fixe toutes les 2 epochs (trop court, l'étape progressait encore)
+# et une patience comptée d'une étape à l'autre (arrêt avant que le réseau se rétablisse).
+task: classification
+model: resnet18
+unfreeze_on_plateau: 3   # fenêtre (epochs) sur laquelle on mesure le progrès dans l'étape
+unfreeze_min_gain: 0.015 # gain d'AUC minimal sur cette fenêtre, sinon dégel du groupe suivant
+min_delta: 0.005         # dernière étape : progrès d'AUC minimal pour l'early stopping
+seed: 42
+data_csv: data/processed/cbis-ddsm/labels.csv
+test_csv: data/processed/cbis-ddsm/labels.csv
+img_size: 512
+
+batch_size: 16
+epochs: 80
+patience: 10             # dernière étape seulement
+monitor: auc
+lr: 0.0001               # 3e-4 (v2) secouait trop les premières couches au dégel
+lr_patience: 4
+weight_decay: 0.0001
+dropout: 0.5
+target_recall: 0.95
+augmentation: forte
+amp: true
+
+checkpoint: checkpoints/cnn_cbis_resnet18_v2.pt
+results_dir: results/cnn_cbis_resnet18_v2

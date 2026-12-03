@@ -123,15 +123,14 @@ class MammoDataset(Dataset):
         return image, torch.tensor(self.labels[idx], dtype=torch.float32)
 
 
-def load_cbis_ddsm(root):
-    """Chargement de CBIS-DDSM : à écrire une fois les données téléchargées.
+def load_cbis_ddsm(split, with_masks=False, csv_path=None):
+    """Images CBIS-DDSM préparées par scripts/prepare_cbis_ddsm.py (split "train", "val", "test")."""
 
-    Voir data/README.md. Le plus simple : convertir les DICOM en PNG dans
-    data/processed/cbis-ddsm/ et produire un labels.csv au même format que
-    le synthétique (image_path, mask_path, label) -> load_images() fonctionnera
-    alors tel quel.
-    """
-    raise NotImplementedError(
-        "Chargement CBIS-DDSM pas encore implémenté : voir data/README.md "
-        "et notebooks/05_cbis_ddsm_exploration.ipynb"
-    )
+    from mammo.utils.paths import PROCESSED_DIR
+
+    csv_path = Path(csv_path or PROCESSED_DIR / "cbis-ddsm" / "labels.csv")
+    if not csv_path.exists():
+        raise FileNotFoundError(f"{csv_path} n'existe pas : lancer d'abord "
+                                "python scripts/prepare_cbis_ddsm.py (voir data/README.md)")
+
+    return load_images(csv_path, with_masks=with_masks, split=split)

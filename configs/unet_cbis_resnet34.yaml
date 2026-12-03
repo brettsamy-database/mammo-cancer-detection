@@ -1,0 +1,30 @@
+# CBIS-DDSM : localisation des lésions par un U-Net à encodeur ResNet34 pré-entraîné sur
+# ImageNet (src/mammo/models/segmentation.py, PretrainedUNet), pour le pipeline U-Net + patch.
+# Critère suivi : la DÉTECTION (part des lésions touchées par l'une des 3 zones les plus
+# probables), pas le Dice : le pipeline a besoin que la zone tombe sur la lésion, le contour
+# exact importe peu. Les fausses zones par image sont affichées à chaque epoch.
+# Baseline : U-Net de zéro (unet_cbis.yaml), Dice ~0.2 (logs/unet_scratch_baseline.log).
+task: segmentation
+model: resnet34
+seed: 42
+data_csv: data/processed/cbis-ddsm/labels.csv
+test_csv: data/processed/cbis-ddsm/labels.csv
+img_size: 512
+
+batch_size: 8
+epochs: 60
+patience: 10
+monitor: detection
+top_k: 3                 # zones candidates par image (comme le pipeline)
+threshold: 0.5
+lr: 0.0001
+lr_patience: 4
+weight_decay: 0.0001
+unfreeze_on_plateau: 3   # dégel progressif : décodeur seul, puis layer4, layer3, ...
+unfreeze_min_gain: 0.015
+min_delta: 0.005
+augmentation: forte
+amp: true
+
+checkpoint: checkpoints/unet_cbis_resnet34.pt
+results_dir: results/unet_cbis_resnet34

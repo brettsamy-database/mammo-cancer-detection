@@ -1,0 +1,30 @@
+# CBIS-DDSM : classifieur de patch entraîné sur des patchs "façon U-Net"
+# (python scripts/prepare_patches_unet.py) : zones proposées par le U-Net, découpées comme dans
+# le pipeline, étiquette 1 si la zone touche une lésion maligne (0 : lésion bénigne OU fausse
+# zone), + vrais patchs en train. Corrige le décalage entre entraînement (patchs parfaits) et
+# utilisation (zones du U-Net) du premier classifieur de patch (patch_cbis_resnet18.yaml).
+# Validation : zones du U-Net seulement, comme en utilisation.
+task: classification
+model: resnet18
+unfreeze_on_plateau: 3
+unfreeze_min_gain: 0.015
+min_delta: 0.005
+seed: 42
+data_csv: data/processed/cbis-ddsm-patches-unet/labels.csv
+test_csv: data/processed/cbis-ddsm-patches-unet/labels.csv   # pas de test ici : compare_cbis.py --split test
+img_size: 256
+
+batch_size: 32
+epochs: 80
+patience: 10
+monitor: auc
+lr: 0.0001
+lr_patience: 4
+weight_decay: 0.0001
+dropout: 0.5
+target_recall: 0.95
+augmentation: forte
+amp: true
+
+checkpoint: checkpoints/patch_cbis_resnet18_unet.pt
+results_dir: results/patch_cbis_resnet18_unet

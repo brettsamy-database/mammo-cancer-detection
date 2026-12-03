@@ -6,12 +6,16 @@ test_csv: data/synthetic_test/labels.csv   # jeu de test figé : évaluation fin
 img_size: 128
 
 batch_size: 32
-epochs: 50            # maximum : l'early stopping arrête avant
-patience: 5           # epochs sans amélioration de la loss de validation avant l'arrêt
+epochs: 150           # maximum : l'early stopping arrête avant
+patience: 15          # epochs sans amélioration de la loss de validation avant l'arrêt
+                      # (5 coupait à l'epoch 18 alors que l'AUC validation montait encore)
 lr: 0.001
+lr_patience: 5        # lr divisé par 2 quand la loss de validation stagne 5 epochs
+weight_decay: 0.0001
 dropout: 0.3
+channels: [32, 64, 128, 256]   # canaux des 4 blocs de convolution (voir models/cnn.py)
 target_recall: 0.95   # le seuil de décision est choisi sur la validation pour atteindre ce rappel
-augmentation: false
+augmentation: true    # flip horizontal (image + masque)
 
 checkpoint: checkpoints/cnn_classif.pt
 results_dir: results/cnn_classif

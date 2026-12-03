@@ -1,0 +1,25 @@
+# CBIS-DDSM : classification maligne / bénigne avec CancerCNN entraîné de zéro
+# Baseline : plafonne vers AUC val 0.63 (logs/cnn_scratch_baseline.log). Modèle principal :
+# configs/cnn_cbis_resnet18.yaml (fine-tuning d'un réseau pré-entraîné).
+# Données : python scripts/prepare_cbis_ddsm.py (data/processed/cbis-ddsm/)
+# Attention : pas d'images saines dans CBIS-DDSM, la tâche est "lésion maligne ou bénigne".
+task: classification
+seed: 42
+data_csv: data/processed/cbis-ddsm/labels.csv   # colonnes split train / val / test
+test_csv: data/processed/cbis-ddsm/labels.csv   # test officiel CBIS-DDSM : évaluation finale seulement
+img_size: 512
+
+batch_size: 16
+epochs: 100
+patience: 15
+lr: 0.0003
+lr_patience: 5
+weight_decay: 0.0001
+dropout: 0.4
+channels: [32, 64, 128, 256]
+target_recall: 0.95
+augmentation: true
+monitor: auc        # early stopping et choix de la meilleure epoch sur l'AUC de validation
+
+checkpoint: checkpoints/cnn_cbis.pt
+results_dir: results/cnn_cbis

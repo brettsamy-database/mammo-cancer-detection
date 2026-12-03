@@ -63,3 +63,48 @@ def test_erreurs_par_groupe():
     assert t["saine : faux nodule"] == 1.0
     assert t["saine : rien de trompeur"] == 0.0
     assert abs(t["toutes les images saines"] - 1 / 3) < 1e-3
+
+
+def test_zones_candidates_et_lesions_touchees():
+    import numpy as np
+    from mammo.evaluation.pipeline import lesions_touchees, zones_candidates
+
+    carte = np.zeros((64, 64))
+    carte[10:20, 10:20] = 0.9   # zone forte
+    carte[40:44, 40:44] = 0.6   # zone faible
+    carte[50:52, 5:7] = 0.55    # 3e zone, coupée par top_k=2
+    zones = zones_candidates(carte, seuil=0.5, top_k=2)
+    assert [round(s, 2) for s, _ in zones] == [0.9, 0.6]
+    assert zones[0][1] == (10, 20, 10, 20)
+
+    vrai = np.zeros((64, 64))
+    vrai[12:15, 12:15] = 255    # touchée par la zone forte
+    vrai[30:33, 30:33] = 255    # ratée
+    assert lesions_touchees(vrai, zones) == (2, 1)
+
+    # carte vide : une zone quand même, autour du pixel le plus probable
+    vide = np.zeros((64, 64))
+    vide[33, 20] = 0.1
+    (score, (h, b, g, d)), = zones_candidates(vide, seuil=0.5)
+    assert h <= 33 < b and g <= 20 < d
+
+
+def test_analyser_mammographie_formes_et_score_final():
+    import numpy as np
+    import torch
+    from mammo.evaluation.pipeline import analyser_mammographie
+    from mammo.models.pretrained import PretrainedClassifier
+    from mammo.models.segmentation import PretrainedUNet
+
+    torch.manual_seed(0)
+    img = np.zeros((900, 600), dtype=np.uint8)
+    img[100:800, 50:450] = 120          # le "sein" : la grande zone claire
+    img[300:340, 200:240] = 220         # une "lesion"
+    unet = PretrainedUNet("resnet18", pretrained=False)
+    image, patch = (PretrainedClassifier("resnet18", pretrained=False) for _ in range(2))
+
+    r = analyser_mammographie(img, unet, image, patch, "cpu", seuil=0.5, top_k=3, taille=128)
+    assert r["img512"].shape == (128, 128) and r["carte"].shape == (128, 128)
+    assert 1 <= len(r["zones"]) <= 3 and all(p.shape == (256, 256) for p in r["patchs"])
+    assert abs(r["score_final"] - (r["score_image"] + r["score_pipeline"]) / 2) < 1e-6
+    assert r["score_pipeline"] == max(p for _, _, p in r["zones"])

@@ -1,0 +1,28 @@
+# CBIS-DDSM : classification maligne / bénigne d'une LÉSION, sur un patch à pleine résolution
+# centré sur elle (python scripts/prepare_patches.py). Même recette que cnn_cbis_resnet18_v2 :
+# ResNet18 pré-entraîné, augmentation forte, dégel progressif sur plateau.
+# Entraîné sur les vrais masques ; dans le pipeline complet, la zone vient du U-Net.
+task: classification
+model: resnet18
+unfreeze_on_plateau: 3
+unfreeze_min_gain: 0.015
+min_delta: 0.005
+seed: 42
+data_csv: data/processed/cbis-ddsm-patches/labels.csv
+test_csv: data/processed/cbis-ddsm-patches/labels.csv
+img_size: 256
+
+batch_size: 32
+epochs: 80
+patience: 10
+monitor: auc
+lr: 0.0001
+lr_patience: 4
+weight_decay: 0.0001
+dropout: 0.5
+target_recall: 0.95
+augmentation: forte
+amp: true
+
+checkpoint: checkpoints/patch_cbis_resnet18.pt
+results_dir: results/patch_cbis_resnet18

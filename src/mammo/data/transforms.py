@@ -47,3 +47,47 @@ class RandomFlip:
             image = torch.flip(image, dims=[-2])
             mask = torch.flip(mask, dims=[-2]) if mask is not None else None
         return image, mask
+
+
+class RandomAugment:
+    """Augmentation plus forte contre le sur-apprentissage (CBIS-DDSM : ~1900 images).
+
+    Géométrie, appliquée à l'image ET au masque : flip horizontal, petite rotation, zoom,
+    décalage. Intensité, image seule : contraste, luminosité, gamma (différences entre
+    scanners / films). Amplitudes faibles : une mammographie reste une mammographie.
+    """
+
+    def __init__(self, p_horizontal=0.5, rotation=10.0, zoom=(0.9, 1.1), decalage=0.05,
+                 contraste=0.15, luminosite=0.1, gamma=(0.8, 1.25)):
+        self.flip = RandomFlip(p_horizontal=p_horizontal)
+        self.rotation, self.zoom, self.decalage = rotation, zoom, decalage
+        self.contraste, self.luminosite, self.gamma = contraste, luminosite, gamma
+
+    @staticmethod
+    def _u(a, b):
+        return a + (b - a) * torch.rand(1).item()
+
+    def __call__(self, image, mask=None):
+        from torchvision.transforms.v2 import InterpolationMode
+        from torchvision.transforms.v2 import functional as F
+
+        image, mask = self.flip(image, mask)
+
+        h, w = image.shape[-2:]
+        angle = self._u(-self.rotation, self.rotation)
+        echelle = self._u(*self.zoom)
+        dx = int(self._u(-self.decalage, self.decalage) * w)
+        dy = int(self._u(-self.decalage, self.decalage) * h)
+        image = F.affine(image, angle=angle, translate=[dx, dy], scale=echelle, shear=[0.0],
+                         interpolation=InterpolationMode.BILINEAR)
+        if mask is not None:
+            mask = F.affine(mask, angle=angle, translate=[dx, dy], scale=echelle, shear=[0.0],
+                            interpolation=InterpolationMode.NEAREST)
+
+        fond = image <= 0  # le fond noir reste noir
+        image = image.clamp(0, 1) ** self._u(*self.gamma)
+        image = (image - 0.5) * self._u(1 - self.contraste, 1 + self.contraste) + 0.5
+        image = (image + self._u(-self.luminosite, self.luminosite)).clamp(0, 1)
+        image[fond] = 0.0
+
+        return image, mask

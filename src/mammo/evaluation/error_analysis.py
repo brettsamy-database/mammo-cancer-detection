@@ -26,10 +26,22 @@ def erreurs_par_groupe(df, y_true, y_pred):
     for type_lesion, g in malades.groupby("lesion_type"):
         ajouter(f"lésion : {type_lesion}", g, "rappel")
 
-    quartiles = pd.qcut(malades["lesion_contrast"], 4, duplicates="drop")
-    for intervalle, g in malades.groupby(quartiles, observed=True):
-        ajouter(f"contraste visible {g['lesion_contrast'].min():.0f} à {g['lesion_contrast'].max():.0f}",
-                g, "rappel")
+    if "lesion_contrast" in d.columns:
+        quartiles = pd.qcut(malades["lesion_contrast"], 4, duplicates="drop")
+        for intervalle, g in malades.groupby(quartiles, observed=True):
+            ajouter(f"contraste visible {g['lesion_contrast'].min():.0f} à {g['lesion_contrast'].max():.0f}",
+                    g, "rappel")
+
+    if "hard_negative" not in d.columns:
+        # CBIS-DDSM : les images "saines" sont des lésions bénignes, découpées par type,
+        # et la difficulté se lit dans subtlety (1 = très subtile ... 5 = évidente)
+        for type_lesion, g in saines.groupby("lesion_type"):
+            ajouter(f"bénigne : {type_lesion}", g, "taux de faux positifs")
+        if "subtlety" in d.columns:
+            for niveau, g in malades.groupby("subtlety"):
+                ajouter(f"maligne, subtilité {niveau}", g, "rappel")
+        ajouter("toutes les images bénignes", saines, "taux de faux positifs")
+        return pd.DataFrame(lignes)
 
     faux_nodule = saines["hard_negative"].astype(bool)
     calcif = saines["benign_calcifications"].astype(bool)

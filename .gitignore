@@ -22,8 +22,8 @@ checkpoints/*
 # Archives
 *.zip
 
-# Notes personnelles (jamais poussées)
-session_report.txt
+# Journaux d'entraînement (chemins locaux) : courbes et métriques sont dans results/
+logs/
 
 # OS / IDE
 .DS_Store

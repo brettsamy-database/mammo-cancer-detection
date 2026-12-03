@@ -1,0 +1,24 @@
+# CBIS-DDSM : classification maligne / bénigne par fine-tuning d'un ResNet18 pré-entraîné
+# sur ImageNet (src/mammo/models/pretrained.py). Modèle principal ; la baseline entraînée de
+# zéro est configs/cnn_cbis.yaml.
+task: classification
+model: resnet18          # ou resnet50, efficientnet_b0
+seed: 42
+data_csv: data/processed/cbis-ddsm/labels.csv
+test_csv: data/processed/cbis-ddsm/labels.csv   # test officiel CBIS-DDSM : évaluation finale seulement
+img_size: 512
+
+batch_size: 16
+epochs: 40
+patience: 8
+monitor: auc             # early stopping, meilleure epoch et scheduler sur l'AUC de validation
+lr: 0.0001               # plus petit que de zéro : on ajuste des poids déjà bons
+lr_patience: 3
+weight_decay: 0.0001
+dropout: 0.3
+target_recall: 0.95
+augmentation: true
+amp: true                # précision mixte : ~2x plus rapide sur GPU
+
+checkpoint: checkpoints/cnn_cbis_resnet18.pt
+results_dir: results/cnn_cbis_resnet18

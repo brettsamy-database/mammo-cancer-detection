@@ -558,11 +558,25 @@ def _ajouter_lesion(im, bmasque, lesion_masque, lesion_type):
             radius_range=(0.012, 0.030)
         )
 
-        im = im.filter(
-            ImageFilter.GaussianBlur(radius=np.random.uniform(0.3, 0.8))
-        )
+        # Correction : le flou était appliqué à TOUTE l'image, donc "image floue" voulait dire
+        # "small_mass" (raccourci : AUC de la netteté seule = 0.14). On floute seulement la
+        # lésion et un petit voisinage, avec un bord progressif pour ne pas créer de contour.
+        im = flou_local(im, lesion_masque, radius=np.random.uniform(0.3, 0.8))
 
     return im, lesion_masque
+
+
+def flou_local(im, zone_masque, radius, marge=2):
+    """Floute im seulement dans zone_masque (élargie de marge pixels), transition douce."""
+
+    zone = Image.fromarray((np.array(zone_masque) > 0).astype(np.uint8) * 255)
+    zone = zone.filter(ImageFilter.MaxFilter(2 * marge + 1)).filter(ImageFilter.GaussianBlur(marge))
+    alpha = np.array(zone).astype(np.float32) / 255.0
+
+    net = np.array(im).astype(np.float32)
+    flou = np.array(im.filter(ImageFilter.GaussianBlur(radius=radius))).astype(np.float32)
+
+    return Image.fromarray(np.clip(alpha * flou + (1 - alpha) * net, 0, 255).astype(np.uint8))
 
 
 def generate_mammography(
